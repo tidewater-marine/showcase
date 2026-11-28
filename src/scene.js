@@ -155,15 +155,21 @@ export async function start({ tier = 'high' } = {}) {
   }
 
   const fixedStep = Q.has('step') ? +Q.get('step') : null;
+  // QA / cover-art params (query string only, no effect on the normal page): build = build progress independent of the camera,
+  // dist = camera distance multiplier, lift = mobile subject lift (default 0.22 of the viewport height).
+  const fixedBuild = Q.has('build') ? +Q.get('build') : null;
+  const camDist = Q.has('dist') ? +Q.get('dist') : 1;
+  const liftMob = Q.has('lift') ? +Q.get('lift') : 0.22;
   engine.onTick((dt, t) => {
     const target = fixedStep ?? stepAt(scrollY);
     const snap = first || Q.has('snap'); // ?snap = no easing (QA screenshots on slow software GL)
     sSm = snap ? target : damp(sSm, target, 4.5, dt);
-    applyBuild(sSm, t);
+    applyBuild(fixedBuild ?? sSm, t);
     const ox = cameraFor(sSm, tPos, tLook);
     // Portrait screens: pull the camera back along its view line so the diorama fits the width.
     if (isMobile()) tPos.sub(tLook).multiplyScalar(clamp(0.95 / (innerWidth / innerHeight), 1.15, 2.3)).add(tLook);
     spx = damp(spx, px, 2.5, dt); spy = damp(spy, py, 2.5, dt);
+    if (camDist !== 1) tPos.sub(tLook).multiplyScalar(camDist).add(tLook);
     tPos.x += spx * 0.9; tPos.y -= spy * 0.5;
     if (snap) { camPos.copy(tPos); camLook.copy(tLook); offX = ox; first = false; }
     camPos.x = damp(camPos.x, tPos.x, 3, dt); camPos.y = damp(camPos.y, tPos.y, 3, dt); camPos.z = damp(camPos.z, tPos.z, 3, dt);
@@ -174,7 +180,7 @@ export async function start({ tier = 'high' } = {}) {
     const mob = isMobile();
     // Mobile: pull back a little and lift the subject into the top half, above the text card.
     camera.fov = mob ? 34 : 30;
-    if (mob) camera.setViewOffset(w, h, 0, h * 0.22, w, h); else camera.setViewOffset(w, h, offX * w, 0, w, h);
+    if (mob) camera.setViewOffset(w, h, 0, h * liftMob, w, h); else camera.setViewOffset(w, h, offX * w, 0, w, h);
     camera.updateProjectionMatrix();
     // Water drift.
     W.M.water.normalMap && W.M.water.normalMap.offset.set(t * 0.012, t * 0.007);
