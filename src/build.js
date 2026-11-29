@@ -115,7 +115,16 @@ function seawall(M) {
   const cap = shadow(box(x1 - x0, 0.3, 0.62, M.cap, 0, top + 0.13, 0.06));
   cap.geometry.translate((x1 - x0) / 2, 0, 0); cap.position.x = x0; // scale.x grows left to right
   g.add(cap);
-  return { group: g, panels, cap };
+  // Seawall Repair chapter: a run of panels that leans out, is set plumb with replacement vinyl, then re-capped.
+  // Own materials so only this run takes the sage highlight.
+  const REPAIR = [3, 4, 5, 6];
+  const repairMat = M.vinyl.clone(), patchMat = M.cap.clone();
+  REPAIR.forEach(i => (panels[i].material = repairMat));
+  const rx0 = x0 + REPAIR[0] * panelW, rw = REPAIR.length * panelW;
+  const patch = shadow(box(rw + 0.04, 0.33, 0.66, patchMat, 0, top + 0.13, 0.06));
+  patch.geometry.translate(rw / 2, 0, 0); patch.position.x = rx0 - 0.02; patch.userData.noGhost = true;
+  g.add(patch);
+  return { group: g, panels, cap, repair: { idx: REPAIR, mat: repairMat, patch, patchMat, bottom } };
 }
 
 /** Dock: marginal dock along the wall + finger pier, on Cool Black pilings, with instanced deck boards. */

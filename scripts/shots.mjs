@@ -8,7 +8,7 @@ const out = process.argv[3] ?? '../review';
 const exe = ['/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: exe, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
-const names = ['0-hero', '1-seawalls', '2-docks', '3-lifts', '4-redecking', '5-heritage', '6-contact'];
+const names = ['0-hero', '1-seawalls', '2-seawall-repair', '3-docks', '4-lifts', '5-heritage', '6-contact'];
 for (const [label, vp] of [['desktop', { width: 1440, height: 900, scale: 1, mobile: false }], ['mobile', { width: 390, height: 844, scale: 2, mobile: true }]]) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.scale, isMobile: vp.mobile, hasTouch: vp.mobile });
   const page = await ctx.newPage();

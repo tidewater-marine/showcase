@@ -146,7 +146,7 @@ html.no-gl .chapter .card, html.no-gl .heritage .wrap { background: var(--sea-iv
   .nav-email-full { display: none; }
   .nav-email-short { display: inline; }
   .nav-contact { gap: 12px; }
-  .hero { align-items: flex-end; padding-bottom: 96px; min-height: 100svh; }
+  .hero { align-items: flex-end; padding-bottom: 52px; min-height: 100svh; }
   .hero .wrap { max-width: none; background: linear-gradient(to top, var(--sea-ivory) 72%, rgba(244, 241, 237, 0)); padding-top: 70px; }
   .hero-title { font-size: clamp(42px, 11vw, 56px); }
   .hero-title .h1-break { display: block; }

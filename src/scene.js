@@ -1,4 +1,4 @@
-// Tidewater waterfront diorama: scroll builds the seawall, the dock, the covered lift, then redecks the dock.
+// Tidewater waterfront diorama: scroll builds the vinyl seawall, repairs a run of it, then builds the dock and the covered lift.
 import { Engine, studioEnvironment, damp, clamp, smooth, lerp } from './core/engine.js';
 import * as THREE from 'three';
 import { fbmNormal } from './core/textures.js';
@@ -17,9 +17,9 @@ const TIERS = {
 const KF = [
   { pos: [25, 16, 37], look: [0.5, 0.2, -0.5], offX: -0.2 },     // 0 hero: blueprint over the empty lot
   { pos: [5.5, 3.8, 14], look: [-4, 0.3, 0], offX: -0.22 },     // 1 seawall
-  { pos: [13, 8.5, 18], look: [-2, 0.8, 2.6], offX: 0.2 },       // 2 dock
-  { pos: [18, 8, 17], look: [4, 2.1, 3.8], offX: -0.2 },         // 3 lift
-  { pos: [-4, 11, 14.5], look: [-2.8, 1, 1.3], offX: 0.2 },        // 4 redeck
+  { pos: [-13, 6.5, 19.5], look: [-4.2, 0.3, 0.8], offX: 0.2 },    // 2 seawall repair: close on the repaired run and its new cap
+  { pos: [17, 10.5, 22], look: [-2.5, 0.8, 3.2], offX: -0.16 },      // 3 dock (new docks, redecking and repair)
+  { pos: [-7, 9, 21], look: [3.6, 1.9, 3.8], offX: 0.17 },          // 4 lift
   { pos: [28, 19, 41], look: [0, 0.4, -1.2], offX: -0.24 },      // 5 heritage
   { pos: [-24, 17, 36], look: [0, 0.4, -1.2], offX: 0 },         // 6 contact
 ];
@@ -97,19 +97,35 @@ export async function start({ tier = 'high' } = {}) {
 
   // ─── Build state ───
   const { seawall: SW, dock: DK, lift: LF, ghosts, DECK_Y } = W;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), e = new THREE.Euler();
-  const sage = new THREE.Color(C.fieldSage), boardCol = [];
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const sage = new THREE.Color(C.fieldSage), ivory = new THREE.Color(C.seaIvory), boardCol = [];
+  const RP = SW.repair, repairSet = new Set(RP.idx);
   for (let i = 0; i < DK.boards.length; i++) { const c = new THREE.Color(); DK.inst.getColorAt(i, c); boardCol.push(c); }
-  const tmpC = new THREE.Color();
   const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
 
   function applyBuild(s, time) {
     const gb = lerp(0.28, 0.13, smooth(0.1, 0.8, s)); // blueprint lines recede once building starts
-    const p1 = smooth(0.15, 0.95, s), p2 = smooth(1.15, 1.95, s), p3 = smooth(2.15, 2.95, s), p4 = smooth(3.5, 4.5, s);
+    const p1 = smooth(0.15, 0.95, s), p2 = smooth(2.15, 2.95, s), p3 = smooth(3.15, 3.95, s);
+    // Seawall Repair (step 2): a run of panels leans out on the way in, is set plumb in sage (replacement vinyl,
+    // re-anchored), the cap over it is re-poured, and the sage settles back to ivory on the way to the docks.
+    const dmg = smooth(1.12, 1.55, s), fix = smooth(1.55, 1.98, s), calm = smooth(2.3, 2.9, s);
+    const lean = 0.075 * dmg * (1 - ease(fix)), settle = -0.12 * dmg * (1 - ease(fix));
+    const hi = Math.min(dmg, 1 - calm);
+    RP.mat.color.copy(ivory).lerp(sage, hi);
+    const pc = ease(seg(fix, 0.45, 1));
+    RP.patch.scale.x = Math.max(0.0001, pc); RP.patch.visible = pc > 0.001 && p1 >= 1;
+    RP.patchMat.color.copy(ivory).lerp(sage, (1 - calm) * 0.8);
     // Seawall: panels rise left→right, bank erodes away, cap pours along the wall.
     const n = SW.panels.length;
-    SW.panels.forEach((p, i) => { const t = ease(seg(p1, i / n * 0.55, i / n * 0.55 + 0.25)); p.position.y = lerp(-2.9, 0, t); p.visible = t > 0.001; });
+    SW.panels.forEach((p, i) => {
+      const t = ease(seg(p1, i / n * 0.55, i / n * 0.55 + 0.25));
+      const r = repairSet.has(i) ? lean : 0; // pivot at the toe of the panel so the top swings out toward the canal
+      p.rotation.x = r;
+      p.position.y = lerp(-2.9, 0, t) + (repairSet.has(i) ? settle : 0) + RP.bottom * (1 - Math.cos(r));
+      p.position.z = -RP.bottom * Math.sin(r);
+      p.visible = t > 0.001;
+    });
     W.site.bank.scale.y = 1 - ease(seg(p1, 0.3, 0.8)) * 0.999; W.site.bank.visible = W.site.bank.scale.y > 0.01;
     const cp = ease(seg(p1, 0.62, 1)); SW.cap.scale.x = Math.max(0.0001, cp); SW.cap.visible = cp > 0.001;
     ghosts.seawall.children.forEach(l => (l.material.opacity = 0.28 * (1 - ease(seg(p1, 0.5, 1)))));
@@ -127,17 +143,15 @@ export async function start({ tier = 'high' } = {}) {
     LF.cables.forEach(c => { const top = 3.85, bot = LF.cradle.position.y + 0.05; c.visible = LF.cradle.visible && p3 > 0.3; c.position.set(c.userData.x, (top + bot) / 2, c.userData.z); c.scale.y = Math.max(0.01, top - bot); });
     ghosts.dock.children.forEach(l => (l.material.opacity = gb * (1 - ease(seg(p2, 0.6, 1)))));
     ghosts.lift.children.forEach(l => (l.material.opacity = gb * (1 - ease(seg(p3, 0.7, 1)))));
-    // Boards: placed during p2; during p4 a redecking wave lifts each board, flips it and sets a fresh one.
+    // Boards: laid in order during p2 (new deck, or a redeck on an existing frame).
     DK.boards.forEach(b => {
       const tp = ease(seg(p2, 0.42 + b.order * 0.5, 0.5 + b.order * 0.5));
-      const w = seg(p4, b.order * 0.75, b.order * 0.75 + 0.25), lift = Math.sin(w * Math.PI);
-      v.set(b.x, DECK_Y + (1 - tp) * 2.2 + lift * 0.55, b.z);
-      e.set(b.axis === 'z' ? 0 : w * Math.PI, 0, b.axis === 'z' ? w * Math.PI : 0);
-      q.setFromEuler(e);
+      v.set(b.x, DECK_Y + (1 - tp) * 2.2, b.z);
+      q.identity();
       const show = tp > 0.001;
       sc.set(b.axis === 'z' ? 0.14 : b.len, show ? 1 : 0.0001, b.axis === 'z' ? b.len : 0.14).multiplyScalar(show ? 1 : 0.0001);
       DK.inst.setMatrixAt(b.i, m4.compose(v, q, sc));
-      DK.inst.setColorAt(b.i, tmpC.copy(boardCol[b.i]).lerp(sage, lift * 0.85));
+      DK.inst.setColorAt(b.i, boardCol[b.i]);
     });
     DK.inst.instanceMatrix.needsUpdate = true; DK.inst.instanceColor.needsUpdate = true;
     ghosts.seawall.visible = p1 < 1; ghosts.dock.visible = p2 < 1; ghosts.lift.visible = p3 < 1;
